@@ -216,10 +216,10 @@ export default function SettingsScreen() {
           <details className="group">
             <summary className="cursor-pointer text-sm font-medium">
               📧 Email reminders
-              <span className="ml-1 text-xs text-slate-400">(daily + salary week)</span>
+              <span className="ml-1 text-xs text-slate-400">(salary week + card due)</span>
             </summary>
             <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              A GitHub Action emails you every evening, plus a salary-week heads-up on the 25th. One-time setup:
+              A GitHub Action emails you a salary-week heads-up on the 25th and a credit-card reminder on the 28th. One-time setup:
             </p>
             <ol className="mt-1.5 list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               <li>

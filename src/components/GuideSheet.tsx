@@ -76,7 +76,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       'Tap the 🔔 bell on the Overview screen to add dated reminders (rent, FD renewal, anything). A red badge counts what is due today or overdue.',
       'For a real lock-screen alert on iPhone, tick “Also add to Google Calendar” — the reminder becomes a calendar event so iOS notifies you natively. (A home-screen PWA can\'t fire its own background alerts, so this is the reliable path.) Connect Google in Settings → Google Calendar first.',
       'FD maturity reminders are created automatically when you tick the option on a fixed deposit.',
-      'Also available: daily/salary-week email reminders via GitHub Actions, and an iOS Shortcuts daily nudge — both set up in Settings → Reminders.'
+      'Also available: salary-week and card-due email reminders via GitHub Actions, and an iOS Shortcuts daily nudge — both set up in Settings → Reminders.'
     ]
   },
   {

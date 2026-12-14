@@ -8,7 +8,6 @@ name: Email reminders
 
 on:
   schedule:
-    - cron: '30 15 * * *' # daily 21:00 Asia/Colombo — log today's spending
     - cron: '0 14 25 * *' # 25th 19:30 Asia/Colombo — salary week heads-up
     - cron: '0 14 28 * *' # 28th 19:30 Asia/Colombo — credit card due by month end
   workflow_dispatch:
@@ -35,8 +34,9 @@ jobs:
             echo "subject=💳 Credit card payment due by month end" >> "$GITHUB_OUTPUT"
             echo "line=Your credit card bill is due by the last day of the month. Open HasiKasi to see the amount and mark it paid." >> "$GITHUB_OUTPUT"
           else
-            echo "subject=📝 Log today's spending" >> "$GITHUB_OUTPUT"
-            echo "line=Take a minute to add today's expenses to HasiKasi — future you will thank you." >> "$GITHUB_OUTPUT"
+            # Manual "Run workflow" from the Actions tab: a test message
+            echo "subject=🔔 HasiKasi test reminder" >> "$GITHUB_OUTPUT"
+            echo "line=This is a test — your HasiKasi email reminders are set up correctly." >> "$GITHUB_OUTPUT"
           fi
 
       - name: Send email

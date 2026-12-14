@@ -15,7 +15,7 @@ Personal budgeting PWA — local-first, zero running cost, built for iPhone via 
 - **Investments & savings** tracking, included in net worth
 - Duplicate-transaction warnings
 - Backups: manual JSON export/restore + automatic daily/per-cycle backups to a private GitHub repo
-- Email reminders via GitHub Actions (daily, salary week, card due)
+- Email reminders via GitHub Actions (salary week, card due)
 
 ## Stack
 

@@ -61,8 +61,9 @@ export function firstDue(dayOfMonth: number): string {
 
 /** Log the due occurrence as a transaction and advance the schedule. */
 export async function logRecurring(r: Recurring): Promise<void> {
+  // Read settings outside the transaction: it is scoped to txns + recurring only
+  const settings = await db.settings.get('app')
   await db.transaction('rw', [db.txns, db.recurring], async () => {
-    const settings = await db.settings.get('app')
     const rate = r.currency === 'LKR' ? undefined : (rateOf(r.currency, fxOf(settings)) ?? undefined)
     await db.txns.add({
       id: uid(),
@@ -135,6 +136,8 @@ export async function payCardAdvanceLoans(accountId: string): Promise<void> {
 export async function payOffLoan(r: Recurring): Promise<void> {
   const remaining = loanRemaining(r)
   if (remaining <= 0) return
+  const settings = await db.settings.get('app')
+  const rate = r.currency === 'LKR' ? undefined : (rateOf(r.currency, fxOf(settings)) ?? undefined)
   await db.transaction('rw', [db.txns, db.recurring], async () => {
     await db.txns.add({
       id: uid(),
@@ -145,7 +148,9 @@ export async function payOffLoan(r: Recurring): Promise<void> {
       accountId: r.accountId,
       date: todayISO(),
       note: `${r.name} · full settlement`,
+      merchant: r.name,
       recurringId: r.id,
+      fxRate: rate,
       createdAt: Date.now()
     })
     await db.recurring.update(r.id, { paidMinor: r.principalMinor })

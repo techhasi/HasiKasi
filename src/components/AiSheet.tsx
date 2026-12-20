@@ -5,6 +5,7 @@ import { analyze, ask, type InsightReport, type Tone } from '../lib/ai'
 import { computeFacts, type Facts } from '../lib/insights'
 import { fmt } from '../lib/money'
 import Sheet from './Sheet'
+import AiConsent from './AiConsent'
 
 const TONE: Record<Tone, { icon: string; bar: string }> = {
   good: { icon: '✅', bar: 'border-emerald-500' },
@@ -131,6 +132,8 @@ export default function AiSheet({ periodIdx, onClose }: { periodIdx: number; onC
           </ol>
           <p className="text-xs">A Gemini Plus / AI Plus subscription doesn't include API access — the free AI Studio key does.</p>
         </div>
+      ) : !settings?.aiConsent ? (
+        <AiConsent sends="this cycle's totals: income, spending, category amounts, budgets, recurring bill names and amounts, and unusual expenses (category and amount only)" />
       ) : (
         <>
           <button

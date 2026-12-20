@@ -5,6 +5,7 @@ import { analyzeMarket, type MarketReport, type Tone } from '../lib/ai'
 import { computePortfolioFacts } from '../lib/portfolio'
 import { fmt } from '../lib/money'
 import Sheet from './Sheet'
+import AiConsent from './AiConsent'
 
 const TONE: Record<Tone, { icon: string; bar: string }> = {
   good: { icon: '✅', bar: 'border-emerald-500' },
@@ -134,6 +135,8 @@ export default function MarketSheet({ onClose }: { onClose: () => void }) {
         <div className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
           Add a free Gemini key in <b>Settings → AI insights</b> to get market context and a written analysis.
         </div>
+      ) : !settings?.aiConsent ? (
+        <AiConsent sends="your holdings (names, types, values in Rs and allocation), cash total and average monthly spending" />
       ) : (
         <>
           <label className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-slate-50 p-3 dark:bg-slate-800/60">

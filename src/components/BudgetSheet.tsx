@@ -1,62 +1,94 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { db, type Category } from '../db/db'
-import { fmt, parseAmount } from '../lib/money'
+import { useFinance } from '../lib/data'
+import { fmt, parseAmount, toInput } from '../lib/money'
+import { byCategory, inPeriod } from '../lib/ledger'
+import { toast } from '../ui/feedback'
+import { Button, Glyph, Toggle } from '../ui/kit'
 import Sheet from './Sheet'
 
-/** Set or clear the monthly (per budget period) limit for an expense category. */
+/** Set or clear the per-cycle limit for an expense category, with optional rollover. */
 export default function BudgetSheet({ category, spentMinor, onClose }: { category: Category; spentMinor: number; onClose: () => void }) {
-  const [amount, setAmount] = useState(category.budgetMinor ? String(category.budgetMinor / 100) : '')
+  const { txns, periods, fx } = useFinance()
+  const [amount, setAmount] = useState(category.budgetMinor ? toInput(category.budgetMinor) : '')
+  const [rollover, setRollover] = useState(!!category.rollover)
   const [error, setError] = useState('')
+
+  // Average of the last 3 completed cycles, as a suggestion grounded in real spending
+  const history = useMemo(() => {
+    const done = periods.filter(p => p.endDate !== null).slice(-3)
+    return done.map(p => byCategory(inPeriod(txns, p), 'expense', fx).get(category.id) ?? 0)
+  }, [periods, txns, fx, category.id])
+  const avg = history.length ? Math.round(history.reduce((s, v) => s + v, 0) / history.length) : null
 
   async function save() {
     const minor = parseAmount(amount)
     if (!minor) return setError('Enter a valid amount')
-    await db.categories.update(category.id, { budgetMinor: minor })
+    const open = periods[periods.length - 1]
+    await db.categories.update(category.id, {
+      budgetMinor: minor,
+      rollover: rollover || undefined,
+      // Rollover counts from the current cycle forward; turning it on never rewrites the past
+      rolloverSince: rollover ? (category.rollover ? category.rolloverSince : open?.startDate) : undefined
+    })
+    toast(`${category.name} budget saved`)
     onClose()
   }
 
   async function clear() {
-    await db.categories.update(category.id, { budgetMinor: undefined })
+    await db.categories.update(category.id, { budgetMinor: undefined, rollover: undefined, rolloverSince: undefined })
+    toast('Budget removed')
     onClose()
   }
 
   return (
-    <Sheet onClose={onClose} title={null}>
-      <div className="mb-4 flex flex-col items-center">
-        <span
-          className="mb-2 flex h-14 w-14 items-center justify-center rounded-2xl text-2xl"
-          style={{ backgroundColor: `${category.color}22` }}
-        >
-          {category.emoji}
-        </span>
-        <h2 className="text-lg font-bold">{category.name} budget</h2>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Spent {fmt(spentMinor, 'LKR', { compactCents: true })} this budget month
-        </p>
+    <Sheet onClose={onClose} title={`${category.name} budget`}>
+      <div className="mb-4 flex items-center gap-3">
+        <Glyph emoji={category.emoji} color={category.color} size={48} />
+        <div className="text-sm">
+          <p>
+            Spent <b className="num">{fmt(spentMinor, 'LKR', { compactCents: true })}</b> this cycle
+          </p>
+          {avg !== null && (
+            <p className="text-slate-500">
+              Average of last {history.length} cycle{history.length > 1 ? 's' : ''}: <span className="num">{fmt(avg, 'LKR', { compactCents: true })}</span>
+            </p>
+          )}
+        </div>
       </div>
 
-      <div className="mb-4 flex items-end justify-center gap-2">
-        <span className="mb-2 text-sm font-bold text-slate-400">Rs</span>
+      <div className="mb-2 flex items-end justify-center gap-2">
+        <span className="mb-2 text-sm font-semibold text-slate-400">Rs</span>
         <input
           autoFocus
+          aria-label="Budget amount"
           inputMode="decimal"
           placeholder="0"
           value={amount}
           onChange={e => setAmount(e.target.value)}
-          className="w-44 bg-transparent text-center text-4xl font-bold tabular-nums outline-none placeholder:text-slate-300 dark:placeholder:text-slate-700"
+          className="num w-48 bg-transparent text-center text-4xl font-bold outline-none placeholder:text-slate-300 dark:placeholder:text-slate-700"
         />
       </div>
-      <p className="mb-4 text-center text-xs text-slate-400">Limit per budget month for this category</p>
+      {avg !== null && avg > 0 && (
+        <div className="mb-4 flex justify-center">
+          <button onClick={() => setAmount(toInput(Math.ceil(avg / 10000) * 10000))} className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium dark:bg-slate-800">
+            Use average, rounded up
+          </button>
+        </div>
+      )}
+      <div className="mb-4">
+        <div className="flex items-center justify-between gap-3"><span className="text-sm font-medium">Roll over unspent (and overspent) amounts</span><Toggle checked={rollover} onChange={setRollover} label="Roll over" /></div>
+        <p className="mt-1 text-xs text-slate-500">Starts from this cycle. Leftover adds to next cycle's limit; overspending reduces it.</p>
+      </div>
 
       {error && <p className="mb-3 text-center text-sm font-medium text-rose-500">{error}</p>}
-
-      <button onClick={save} className="mb-2 w-full rounded-2xl bg-indigo-500 py-3.5 font-bold text-white shadow-lg shadow-indigo-500/30">
+      <Button size="lg" className="w-full" onClick={save}>
         Save budget
-      </button>
+      </Button>
       {category.budgetMinor != null && (
-        <button onClick={clear} className="w-full rounded-2xl bg-rose-50 py-3 font-semibold text-rose-500 dark:bg-rose-500/10">
+        <Button variant="danger" className="mt-2 w-full" onClick={clear}>
           Remove budget
-        </button>
+        </Button>
       )}
     </Sheet>
   )

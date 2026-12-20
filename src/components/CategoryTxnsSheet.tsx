@@ -1,78 +1,61 @@
 import { useMemo, useState } from 'react'
-import { useLiveQuery } from 'dexie-react-hooks'
-import { db, DEFAULT_SETTINGS, type Category, type Period, type Txn } from '../db/db'
-import { txnsInPeriod } from '../lib/periods'
-import { fmt, toLKR, spendMinor } from '../lib/money'
-import { friendlyDate, periodLabel } from '../lib/dates'
+import { type Category, type Period } from '../db/db'
+import { useFinance } from '../lib/data'
+import { fmt } from '../lib/money'
+import { inPeriod, partsOf } from '../lib/ledger'
+import { periodLabel } from '../lib/dates'
+import { openTxn } from '../lib/sheets'
+import { Button, EmptyState, Glyph } from '../ui/kit'
 import Sheet from './Sheet'
-import TxnDetail from './TxnDetail'
+import TxnRow from './TxnRow'
 import BudgetSheet from './BudgetSheet'
 
-/** All transactions of one category within a budget period, newest first. */
-export default function CategoryTxnsSheet({ category, period, onClose }: { category: Category; period: Period; onClose: () => void }) {
-  const settings = useLiveQuery(() => db.settings.get('app'), [], DEFAULT_SETTINGS)
-  const txns = useLiveQuery(() => db.txns.where('categoryId').equals(category.id).toArray(), [category.id], [])
-  const accounts = useLiveQuery(() => db.accounts.toArray(), [], [])
-  const [detail, setDetail] = useState<Txn | null>(null)
+/**
+ * Every transaction that counts toward one category in a date range, using the shared ledger:
+ * split parts, refunds (which reduce spending) and my share of shared expenses are all included.
+ */
+export default function CategoryTxnsSheet({ category, period, onClose }: { category: Category; period: Pick<Period, 'startDate' | 'endDate'>; onClose: () => void }) {
+  const { txns, fx } = useFinance()
   const [budgetOpen, setBudgetOpen] = useState(false)
 
-  const usdRate = settings?.usdRate ?? 300
-  const accById = useMemo(() => new Map(accounts.map(a => [a.id, a])), [accounts])
-  const list = useMemo(
-    () =>
-      txnsInPeriod(txns, period)
-        .filter(t => t.type === category.kind && !t.adjustment)
-        .sort((a, b) => b.date.localeCompare(a.date)),
-    [txns, period, category.kind]
-  )
-  const total = list.reduce((s, t) => s + toLKR(spendMinor(t), t.currency, usdRate), 0)
-  const sign = category.kind === 'expense' ? '−' : '+'
-  const tone = category.kind === 'expense' ? 'text-rose-500' : 'text-emerald-500'
+  const { list, total } = useMemo(() => {
+    let sum = 0
+    const out = []
+    for (const t of inPeriod(txns, period)) {
+      const mine = partsOf(t, fx).filter(p => p.categoryId === category.id && p.kind === category.kind)
+      if (!mine.length) continue
+      sum += mine.reduce((s, p) => s + p.minor, 0)
+      out.push(t)
+    }
+    out.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
+    return { list: out, total: sum }
+  }, [txns, period, fx, category.id, category.kind])
 
   return (
-    <Sheet onClose={onClose} title={null}>
-      <div className="mb-4 flex flex-col items-center">
-        <span className="mb-2 flex h-14 w-14 items-center justify-center rounded-2xl text-2xl" style={{ backgroundColor: `${category.color}22` }}>
-          {category.emoji}
-        </span>
-        <h2 className="text-lg font-bold">{category.name}</h2>
-        <p className="text-xs text-slate-400">{periodLabel(period.startDate, period.endDate)}</p>
-        <p className={`mt-1 text-3xl font-bold tabular-nums ${tone}`}>{fmt(total, 'LKR', { compactCents: true })}</p>
-        <p className="text-xs text-slate-400">
-          {list.length} transaction{list.length === 1 ? '' : 's'}
-        </p>
+    <Sheet onClose={onClose} title={category.name}>
+      <div className="mb-4 flex items-center gap-3">
+        <Glyph emoji={category.emoji} color={category.color} size={48} />
+        <div>
+          <p className={`num text-2xl font-bold ${category.kind === 'income' ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>{fmt(total, 'LKR', { compactCents: true })}</p>
+          <p className="text-xs text-slate-500">
+            {periodLabel(period.startDate, period.endDate)} · {list.length} transaction{list.length === 1 ? '' : 's'}
+          </p>
+        </div>
       </div>
-
-      <div className="mb-4 overflow-hidden rounded-2xl bg-slate-50 dark:bg-slate-800/60">
-        {list.length === 0 && <p className="p-6 text-center text-sm text-slate-400">No transactions in this period.</p>}
-        {list.map(t => (
-          <button
-            key={t.id}
-            onClick={() => setDetail(t)}
-            className="flex w-full items-center gap-3 border-b border-slate-100 px-4 py-3 text-left last:border-0 active:bg-slate-100 dark:border-slate-700/50 dark:active:bg-slate-700/30"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{t.note || category.name}</span>
-              <span className="block truncate text-xs text-slate-400">
-                {friendlyDate(t.date)} · {accById.get(t.accountId)?.name ?? '—'}
-                {t.ownShareMinor != null && t.type === 'expense' && ` · of ${fmt(t.amountMinor, t.currency, { compactCents: true })}`}
-              </span>
-            </span>
-            <span className={`text-sm font-semibold tabular-nums ${tone}`}>
-              {sign}
-              {fmt(spendMinor(t), t.currency, { compactCents: true })}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {category.kind === 'expense' && (
-        <button onClick={() => setBudgetOpen(true)} className="w-full rounded-2xl bg-slate-100 py-3 font-semibold dark:bg-slate-800">
-          🎯 {category.budgetMinor != null ? 'Edit budget' : 'Set budget'}
-        </button>
+      {list.length === 0 ? (
+        <EmptyState icon="receipt" title="Nothing in this range" />
+      ) : (
+        <div className="mb-4 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+          {list.map(t => (
+            <TxnRow key={t.id} t={t} showDate onClick={() => openTxn(t)} />
+          ))}
+        </div>
       )}
-
-      {detail && <TxnDetail txn={detail} onClose={() => setDetail(null)} />}
+      {category.kind === 'expense' && (
+        <Button variant="secondary" icon="target" className="w-full" onClick={() => setBudgetOpen(true)}>
+          {category.budgetMinor != null ? 'Edit budget' : 'Set budget'}
+        </Button>
+      )}
       {budgetOpen && <BudgetSheet category={category} spentMinor={total} onClose={() => setBudgetOpen(false)} />}
     </Sheet>
   )

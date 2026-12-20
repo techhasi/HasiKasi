@@ -75,7 +75,7 @@ export default function Tasks({ addOpen, onAddClose }: { addOpen: boolean; onAdd
   }, [filtered, view, today, showDone])
 
   return (
-    <div className="px-4 pt-6">
+    <div>
       <div className="mb-3 flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>

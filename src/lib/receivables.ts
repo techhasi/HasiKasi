@@ -1,6 +1,6 @@
 import { db, uid, type Currency, type Receivable, type Txn } from '../db/db'
 import { todayISO } from './dates'
-import { toLKR } from './money'
+import { toLKR, type Fx } from './money'
 
 export interface ReceivableView {
   r: Receivable
@@ -25,7 +25,7 @@ export function viewOf(r: Receivable, txns: Txn[]): ReceivableView {
 }
 
 /** Total still owed to me, in LKR minor units. */
-export function outstandingLKR(receivables: Receivable[], txns: Txn[], usdRate: number): number {
+export function outstandingLKR(receivables: Receivable[], txns: Txn[], usdRate: Fx): number {
   return receivables.reduce((s, r) => s + toLKR(viewOf(r, txns).remainingMinor, r.currency, usdRate), 0)
 }
 

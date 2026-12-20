@@ -518,14 +518,14 @@ function QuickAdd() {
   const { templates, catById } = useFinance()
   const top = [...templates].sort((a, b) => b.uses - a.uses).slice(0, 6)
   return (
-    <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
-      <button onClick={() => openAdd({ type: 'expense' })} className="flex shrink-0 items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium card hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800">
+    <div className={top.length ? '-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0' : 'mb-4 grid grid-cols-3 gap-2 md:flex'}>
+      <button onClick={() => openAdd({ type: 'expense' })} className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium card md:justify-start hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800">
         <Icon name="arrowUp" size={16} className="text-rose-500" /> Expense
       </button>
-      <button onClick={() => openAdd({ type: 'income' })} className="flex shrink-0 items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium card hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800">
+      <button onClick={() => openAdd({ type: 'income' })} className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium card md:justify-start hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800">
         <Icon name="arrowDown" size={16} className="text-emerald-500" /> Income
       </button>
-      <button onClick={() => openAdd({ type: 'transfer' })} className="flex shrink-0 items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium card hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800">
+      <button onClick={() => openAdd({ type: 'transfer' })} className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium card md:justify-start hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800">
         <Icon name="transfer" size={16} className="text-sky-500" /> Transfer
       </button>
       {top.map(t => (
@@ -545,7 +545,7 @@ function QuickAdd() {
               tags: t.tags
             })
           }}
-          className="flex shrink-0 items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium card hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800"
+          className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium card md:justify-start hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800"
         >
           <span>{catById.get(t.categoryId)?.emoji ?? '⚡'}</span>
           {t.name}

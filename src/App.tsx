@@ -157,7 +157,7 @@ export default function App() {
           </nav>
         </aside>
 
-        <main key={route} className="pt-safe animate-tab mx-auto w-full max-w-lg flex-1 px-4 pb-32 pt-5 md:max-w-5xl md:px-8 md:pb-12 md:pt-8">
+        <main key={route} className="pt-safe animate-tab mx-auto w-full max-w-lg flex-1 px-4 pb-32 md:max-w-5xl md:px-8 md:pb-12">
           <Suspense fallback={<div className="skeleton h-40" />}>
           {route === 'home' && <Home />}
           {route === 'activity' && <Activity sub={sub} />}

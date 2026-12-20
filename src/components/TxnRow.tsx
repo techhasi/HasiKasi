@@ -30,7 +30,7 @@ export default function TxnRow({
     title = t.receivableId ? 'Repayment' : 'Balance adjustment'
     glyph = { emoji: t.receivableId ? '🤝' : undefined, icon: t.receivableId ? undefined : 'scale', color: '#64748b' }
   } else if (isTransfer) {
-    title = `${acc?.name ?? '?'} → ${toAcc?.name ?? '?'}`
+    title = `To ${toAcc?.name ?? '?'}`
     glyph = { icon: 'transfer', color: '#0ea5e9' }
   } else {
     title = payee || cat?.name || 'Uncategorised'
@@ -42,7 +42,10 @@ export default function TxnRow({
     if (payee) subParts.push(t.splits && t.splits.length > 1 ? `${t.splits.length} categories` : (cat?.name ?? ''))
     subParts.push(acc?.name ?? '')
   } else if (t.adjustment) subParts.push(acc?.name ?? '')
-  else if (t.note) subParts.push(t.note)
+  else {
+    subParts.push(`From ${acc?.name ?? '?'}`)
+    if (t.note) subParts.push(t.note)
+  }
   if (showDate) subParts.unshift(t.date)
   if (t.refund) subParts.unshift('Refund')
   const sub = subParts.filter(Boolean).join(' · ')

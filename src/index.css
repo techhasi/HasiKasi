@@ -136,7 +136,11 @@ textarea[class~="border"]:focus,
 
 /* iOS safe areas */
 .pb-safe { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem); }
-.pt-safe { padding-top: env(safe-area-inset-top, 0px); }
+.pt-safe { padding-top: calc(env(safe-area-inset-top, 0px) + 1.75rem); }
+@media (min-width: 768px) { .pt-safe { padding-top: calc(env(safe-area-inset-top, 0px) + 2rem); } }
+/* Floating bar that must clear the bottom tab bar (nav ≈ 4.5rem + its safe-area padding) */
+.bottom-above-nav { bottom: calc(env(safe-area-inset-bottom, 0px) + 6.25rem); }
+@media (min-width: 768px) { .bottom-above-nav { bottom: 1.5rem; } }
 
 input[type="date"], input[type="time"] {
   -webkit-appearance: none;

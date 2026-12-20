@@ -301,9 +301,10 @@ export default function Activity({ sub }: { sub?: string }) {
         </div>
       )}
 
-      {/* Bulk action bar */}
+      {/* Bulk action bar (plus room so the last rows can scroll clear of it) */}
+      {selecting && <div className="h-20" aria-hidden />}
       {selecting && (
-        <div className="no-print fixed inset-x-0 bottom-24 z-30 mx-auto flex w-[calc(100%-2rem)] max-w-lg items-center gap-2 rounded-2xl bg-slate-900 p-2 pl-4 text-white shadow-xl md:bottom-6">
+        <div className="no-print bottom-above-nav fixed inset-x-0 z-40 mx-auto flex w-[calc(100%-2rem)] max-w-lg items-center gap-1 rounded-2xl bg-slate-900 p-2 pl-4 text-white shadow-xl ring-1 ring-white/15">
           <span className="flex-1 text-sm font-medium">{selected.size} selected</span>
           <button onClick={() => setSelected(new Set(shown.map(t => t.id)))} className="rounded-lg px-2 py-1.5 text-xs font-semibold hover:bg-white/10">All</button>
           <button disabled={!selected.size} onClick={() => setBulkCat(true)} className="rounded-lg px-2 py-1.5 text-xs font-semibold hover:bg-white/10 disabled:opacity-40">Category</button>

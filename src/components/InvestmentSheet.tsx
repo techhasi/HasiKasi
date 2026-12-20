@@ -17,6 +17,8 @@ export const INVESTMENT_TYPES: { id: InvestmentType; label: string; emoji: strin
   { id: 'crypto', label: 'Crypto', emoji: '🪙' },
   { id: 'gold', label: 'Gold', emoji: '🥇' },
   { id: 'epf', label: 'EPF/ETF', emoji: '🏛️' },
+  { id: 'property', label: 'Property', emoji: '🏠' },
+  { id: 'vehicle', label: 'Vehicle', emoji: '🚗' },
   { id: 'other', label: 'Other', emoji: '📦' }
 ]
 

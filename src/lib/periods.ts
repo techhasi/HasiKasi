@@ -1,6 +1,7 @@
 import { db, uid, getSettings, type Period, type Txn } from '../db/db'
 import { addDaysISO } from './dates'
-import { toLKR, spendMinor } from './money'
+import { fxOf, type Fx } from './money'
+import { totalsOf, inPeriod } from './ledger'
 
 export async function getActivePeriod(): Promise<Period | undefined> {
   const all = await db.periods.orderBy('startDate').toArray()
@@ -9,9 +10,7 @@ export async function getActivePeriod(): Promise<Period | undefined> {
 
 /** Txns belonging to a period (inclusive date range). */
 export function txnsInPeriod(txns: Txn[], period: Period): Txn[] {
-  return txns.filter(
-    t => t.date >= period.startDate && (period.endDate === null || t.date <= period.endDate)
-  )
+  return inPeriod(txns, period)
 }
 
 export interface PeriodTotals {
@@ -22,21 +21,13 @@ export interface PeriodTotals {
   balanceMinor: number
 }
 
-export function computeTotals(txns: Txn[], period: Period, usdRate: number): PeriodTotals {
-  let spending = 0
-  let earning = 0
-  for (const t of txnsInPeriod(txns, period)) {
-    if (t.type === 'transfer') continue // moves money between accounts, not in/out
-    if (t.adjustment) continue // balance corrections don't count as spending/earning
-    const lkr = toLKR(spendMinor(t), t.currency, usdRate)
-    if (t.type === 'expense') spending += lkr
-    else earning += lkr
-  }
+export function computeTotals(txns: Txn[], period: Period, fx: Fx): PeriodTotals {
+  const t = totalsOf(inPeriod(txns, period), fx)
   return {
-    spendingMinor: spending,
-    earningMinor: earning,
+    spendingMinor: t.spendingMinor,
+    earningMinor: t.earningMinor,
     carryInMinor: period.carryInMinor,
-    balanceMinor: period.carryInMinor + earning - spending
+    balanceMinor: period.carryInMinor + t.netMinor
   }
 }
 
@@ -55,7 +46,7 @@ export async function startNewPeriod(salaryDate: string): Promise<void> {
       if (salaryDate <= active.startDate) return
 
       const txns = await db.txns.toArray()
-      const totals = computeTotals(txns, active, settings.usdRate)
+      const totals = computeTotals(txns, active, fxOf(settings))
       await db.periods.update(active.id, { endDate: addDaysISO(salaryDate, -1) })
       await db.periods.add({
         id: uid(),

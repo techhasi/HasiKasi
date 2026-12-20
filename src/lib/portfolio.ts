@@ -18,6 +18,8 @@ export const TYPE_LABEL: Record<InvestmentType, string> = {
   crypto: 'Crypto',
   gold: 'Gold',
   epf: 'EPF/ETF',
+  property: 'Property',
+  vehicle: 'Vehicle',
   other: 'Other'
 }
 

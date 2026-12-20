@@ -17,6 +17,10 @@ interface BackupFile {
   reminders?: unknown[]
   merchantRules?: unknown[]
   receivables?: unknown[]
+  goals?: unknown[]
+  goalEntries?: unknown[]
+  netWorth?: unknown[]
+  templates?: unknown[]
   receipts: { txnId: string; dataUrl: string }[]
 }
 
@@ -47,6 +51,10 @@ export async function buildBackup(): Promise<BackupFile> {
     reminders: await db.reminders.toArray(),
     merchantRules: await db.merchantRules.toArray(),
     receivables: await db.receivables.toArray(),
+    goals: await db.goals.toArray(),
+    goalEntries: await db.goalEntries.toArray(),
+    netWorth: await db.netWorth.toArray(),
+    templates: await db.templates.toArray(),
     receipts: await Promise.all(
       receipts.map(async r => ({ txnId: r.txnId, dataUrl: await blobToDataURL(r.blob) }))
     )
@@ -140,12 +148,13 @@ export async function importBackupData(input: BackupFile, opts: { snapshot?: boo
   const current = await db.settings.get('app')
   await db.transaction(
     'rw',
-    [db.txns, db.categories, db.accounts, db.periods, db.settings, db.receipts, db.recurring, db.investments, db.tasks, db.taskLists, db.reminders, db.merchantRules, db.receivables],
+    [db.txns, db.categories, db.accounts, db.periods, db.settings, db.receipts, db.recurring, db.investments, db.tasks, db.taskLists, db.reminders, db.merchantRules, db.receivables, db.goals, db.goalEntries, db.netWorth, db.templates],
     async () => {
       await Promise.all([
         db.txns.clear(), db.categories.clear(), db.accounts.clear(),
         db.periods.clear(), db.settings.clear(), db.receipts.clear(),
-        db.recurring.clear(), db.investments.clear(), db.tasks.clear(), db.taskLists.clear(), db.reminders.clear(), db.merchantRules.clear(), db.receivables.clear()
+        db.recurring.clear(), db.investments.clear(), db.tasks.clear(), db.taskLists.clear(), db.reminders.clear(), db.merchantRules.clear(), db.receivables.clear(),
+        db.goals.clear(), db.goalEntries.clear(), db.netWorth.clear(), db.templates.clear()
       ])
       await db.txns.bulkAdd(backup.txns as never[])
       await db.categories.bulkAdd(backup.categories as never[])
@@ -159,6 +168,10 @@ export async function importBackupData(input: BackupFile, opts: { snapshot?: boo
       if (backup.reminders) await db.reminders.bulkAdd(backup.reminders as never[])
       if (backup.receivables) await db.receivables.bulkAdd(backup.receivables as never[])
       if (backup.merchantRules) await db.merchantRules.bulkAdd(backup.merchantRules as never[])
+      if (backup.goals) await db.goals.bulkAdd(backup.goals as never[])
+      if (backup.goalEntries) await db.goalEntries.bulkAdd(backup.goalEntries as never[])
+      if (backup.netWorth) await db.netWorth.bulkAdd(backup.netWorth as never[])
+      if (backup.templates) await db.templates.bulkAdd(backup.templates as never[])
       await db.receipts.bulkAdd(receipts)
       if (current) {
         await db.settings.update('app', {

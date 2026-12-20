@@ -1,6 +1,10 @@
 import Dexie, { type EntityTable } from 'dexie'
 
-export type Currency = 'LKR' | 'USD'
+/** ISO 4217 code. LKR is the reporting (base) currency; others convert via rates in Settings. */
+export type Currency = string
+/** Currencies offered in pickers (any ISO code is accepted in data). */
+export const CURRENCIES = ['LKR', 'USD', 'EUR', 'GBP', 'INR', 'THB', 'AUD', 'AED', 'SGD', 'JPY'] as const
+export const BASE_CURRENCY = 'LKR'
 export type TxnType = 'expense' | 'income' | 'transfer'
 /** Types that have a category and count toward totals (i.e. not transfers). */
 export type CategoryKind = 'expense' | 'income'
@@ -17,9 +21,15 @@ export interface Category {
   budgetMinor?: number
   /** manual sort position within its kind (unset = seed order) */
   order?: number
+  /** budget rollover: unspent (or overspent) budget carries into the next cycle */
+  rollover?: boolean
+  /** rollover counts cycles starting on/after this ISO date (when it was switched on) */
+  rolloverSince?: string
+  /** hidden from pickers; existing transactions keep it */
+  archived?: boolean
 }
 
-export type AccountType = 'cash' | 'bank' | 'debit' | 'credit'
+export type AccountType = 'cash' | 'bank' | 'debit' | 'credit' | 'wallet' | 'other'
 
 export interface Account {
   id: string
@@ -40,6 +50,10 @@ export interface Account {
   lastPaidMonth?: string
   /** credit cards: credit limit (LKR minor), used to show available credit */
   creditLimitMinor?: number
+  /** hidden from pickers and lists; balance still counts toward net worth */
+  archived?: boolean
+  /** optional emoji shown instead of the type icon */
+  emoji?: string
 }
 
 export interface Txn {
@@ -69,6 +83,21 @@ export interface Txn {
   ownShareMinor?: number
   /** repayment from a friend: balance-only entry (like an adjustment) linked to the receivable it settles */
   receivableId?: string
+  /** income only: money back for an earlier purchase. `categoryId` is an EXPENSE category and the
+   *  amount reduces that category's spending instead of counting as earnings. */
+  refund?: boolean
+  /** expense/income: amount spread over several categories (sums to amountMinor). `categoryId` holds the largest part. */
+  splits?: { categoryId: string; amountMinor: number }[]
+  /** who was paid / who paid (shop, person, employer) */
+  merchant?: string
+  tags?: string[]
+  /** HH:MM (24h), optional */
+  time?: string
+  /** the bill/subscription/loan schedule this payment came from */
+  recurringId?: string
+  /** non-LKR txns: LKR per 1 unit of `currency` on the day it was entered, so old totals don't move with today's rate */
+  fxRate?: number
+  updatedAt?: number
   createdAt: number
 }
 
@@ -130,6 +159,20 @@ export interface Settings {
   geminiApiKey?: string
   /** Gemini model id (default: gemini-flash-latest) */
   geminiModel?: string
+  /** accent colour name (see lib/theme.ts) */
+  accent?: string
+  /** LKR per 1 unit, for currencies other than LKR/USD (USD keeps using usdRate) */
+  fxRates?: Record<string, number>
+  /** re-lock after the app was in the background this long (ms); default 60 000 */
+  lockAfterMs?: number
+  /** in-app alert switches (all on by default) */
+  alerts?: { bills?: boolean; budgets?: boolean; unusual?: boolean; goals?: boolean; lowBalance?: boolean }
+  /** Home widgets in display order; ids missing from the list are hidden */
+  widgets?: string[]
+  /** user agreed that AI features may send summarised figures to Google Gemini */
+  aiConsent?: boolean
+  /** onboarding finished */
+  onboarded?: boolean
 }
 
 export type Priority = 'none' | 'low' | 'medium' | 'high'
@@ -172,10 +215,14 @@ export interface TaskList {
 }
 
 /** A repeating payment: subscription/bill, or a loan with payoff tracking. */
+export type RecurringKind = 'subscription' | 'bill' | 'loan' | 'income'
+
 export interface Recurring {
   id: string
   name: string
-  kind: 'subscription' | 'loan'
+  /** subscription/bill: money out on a schedule; loan: installments with payoff tracking;
+   *  income: expected money in (salary, rent received) */
+  kind: RecurringKind
   /** installment amount in minor units of `currency` */
   amountMinor: number
   currency: Currency
@@ -191,10 +238,20 @@ export interface Recurring {
   /** loans: total to repay / repaid so far, minor units of `currency` */
   principalMinor?: number
   paidMinor?: number
+  /** day-based schedules (1 = daily, 7 = weekly, 14 = fortnightly); overrides the month interval */
+  everyDays?: number
+  /** false = cancelled (kept for history; no longer due) */
+  active?: boolean
+  cancelledAt?: string
+  /** previous amounts, oldest first, recorded when the amount changes */
+  priceHistory?: { date: string; amountMinor: number }[]
+  /** loans: annual interest rate in percent, and the start date */
+  interestRate?: number
+  startDate?: string
   createdAt: number
 }
 
-export type InvestmentType = 'savings' | 'fd' | 'stocks' | 'crypto' | 'gold' | 'epf' | 'other'
+export type InvestmentType = 'savings' | 'fd' | 'stocks' | 'crypto' | 'gold' | 'epf' | 'property' | 'vehicle' | 'other'
 /** Types that carry a live-priced market quantity (symbol + units held). */
 export const MARKET_TYPES: InvestmentType[] = ['stocks', 'crypto', 'gold']
 
@@ -236,6 +293,71 @@ export interface Investment {
   livePriceMinor?: number
   /** epoch ms of the last successful price fetch */
   livePriceAt?: number
+  /** manual valuations over time (property, vehicles, gold…), oldest first */
+  valueHistory?: { date: string; valueMinor: number }[]
+  /** income earned from it (dividends, interest), in `currency` minor units */
+  incomeMinor?: number
+}
+
+/** A savings goal. Money is earmarked through GoalEntry rows; it does not move between accounts. */
+export interface Goal {
+  id: string
+  name: string
+  emoji: string
+  color: string
+  /** LKR minor units */
+  targetMinor: number
+  /** ISO date */
+  targetDate?: string
+  /** account the money sits in, for reference */
+  accountId?: string
+  note: string
+  archived?: boolean
+  createdAt: number
+}
+
+/** A contribution (+) or withdrawal (−) for a goal, LKR minor units. */
+export interface GoalEntry {
+  id: string
+  goalId: string
+  amountMinor: number
+  date: string
+  note: string
+  createdAt: number
+}
+
+/** Month-end net worth record, LKR minor units. */
+export interface NetWorthPoint {
+  /** YYYY-MM */
+  month: string
+  assetsMinor: number
+  liabilitiesMinor: number
+  at: number
+}
+
+/** A saved transaction shape for one-tap entry. */
+export interface Template {
+  id: string
+  name: string
+  type: TxnType
+  amountMinor?: number
+  currency: Currency
+  categoryId: string
+  accountId: string
+  toAccountId?: string
+  merchant?: string
+  note: string
+  tags?: string[]
+  uses: number
+  createdAt: number
+}
+
+/** Sensitive actions, kept on this device only. Never holds amounts or notes. */
+export interface AuditEntry {
+  id: string
+  at: number
+  action: string
+  detail: string
 }
 
 export type ReminderSource = 'manual' | 'fd'
@@ -304,6 +426,11 @@ export const db = new Dexie('budget-app') as Dexie & {
   merchantRules: EntityTable<MerchantRule, 'merchant'>
   receivables: EntityTable<Receivable, 'id'>
   snapshots: EntityTable<Snapshot, 'id'>
+  goals: EntityTable<Goal, 'id'>
+  goalEntries: EntityTable<GoalEntry, 'id'>
+  netWorth: EntityTable<NetWorthPoint, 'month'>
+  templates: EntityTable<Template, 'id'>
+  audit: EntityTable<AuditEntry, 'id'>
 }
 
 db.version(1).stores({
@@ -341,6 +468,16 @@ db.version(6).stores({
 db.version(7).stores({
   txns: 'id, date, type, categoryId, accountId, receivableId',
   receivables: 'id, txnId'
+})
+
+// v8: redesign. Additive only — new tables plus new indexes; existing rows are untouched.
+db.version(8).stores({
+  txns: 'id, date, type, categoryId, accountId, receivableId, toAccountId, recurringId, *tags',
+  goals: 'id',
+  goalEntries: 'id, goalId, date',
+  netWorth: 'month',
+  templates: 'id',
+  audit: 'id, at'
 })
 
 export const uid = () => crypto.randomUUID()

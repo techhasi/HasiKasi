@@ -1,5 +1,5 @@
 import { db, uid, type Account, type Currency, type Txn } from '../db/db'
-import { convertMinor } from './money'
+import { convertMinor, txnToLKR, rateOf, type Fx } from './money'
 import { todayISO } from './dates'
 
 /** Log a balance correction: fixes the account balance without touching budget totals. */
@@ -28,13 +28,23 @@ export async function addAdjustment(
  * Per-account balances in minor units of each account's own currency
  * (opening + income − expenses ± transfers, cross-currency txns converted).
  */
-export function computeBalances(accounts: Account[], txns: Txn[], usdRate: number): Map<string, number> {
+export function computeBalances(accounts: Account[], txns: Txn[], fx: Fx, until?: string): Map<string, number> {
   const accCurrency = new Map(accounts.map(a => [a.id, a.currency ?? 'LKR']))
   const map = new Map<string, number>()
   for (const a of accounts) map.set(a.id, a.openingMinor)
-  const inAccount = (t: Txn, accountId: string) =>
-    convertMinor(t.amountMinor, t.currency, accCurrency.get(accountId) ?? 'LKR', usdRate)
+  // Same currency: exact. Otherwise go through LKR using the rate frozen on the txn when there is one.
+  const inAccount = (t: Txn, accountId: string) => {
+    const cur = accCurrency.get(accountId) ?? 'LKR'
+    if (cur === t.currency) return t.amountMinor
+    if (t.fxRate) {
+      const lkr = txnToLKR(t, t.amountMinor, fx)
+      const r = rateOf(cur, fx)
+      return r == null || r === 1 ? lkr : Math.round(lkr / r)
+    }
+    return convertMinor(t.amountMinor, t.currency, cur, fx)
+  }
   for (const t of txns) {
+    if (until && t.date > until) continue
     if (t.type === 'transfer') {
       // Amount leaving the source (in its currency) and arriving at the destination
       // (its own currency): use the explicit received amount when present, else convert.

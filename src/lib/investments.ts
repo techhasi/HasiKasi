@@ -7,7 +7,7 @@
  */
 
 import { type Investment } from '../db/db'
-import { convertMinor } from './money'
+import { convertMinor, type Fx } from './money'
 import { goldQtyToOz } from './prices'
 
 function todayISO(): string {
@@ -50,7 +50,7 @@ export function fdAccruedMinor(inv: Investment, today = todayISO()): number {
 }
 
 /** Live market value in the investment's currency (minor), or null if not priced. */
-export function marketValueMinor(inv: Investment, usdRate: number): number | null {
+export function marketValueMinor(inv: Investment, usdRate: Fx): number | null {
   if (inv.livePriceMinor == null || inv.quantity == null) return null
   const units = inv.type === 'gold' ? goldQtyToOz(inv.quantity, inv.unit) : inv.quantity
   const usdMinor = Math.round(units * inv.livePriceMinor)
@@ -58,13 +58,13 @@ export function marketValueMinor(inv: Investment, usdRate: number): number | nul
 }
 
 /** Current value used for net worth, in the investment's currency (minor units). */
-export function currentValueMinor(inv: Investment, usdRate: number): number {
+export function currentValueMinor(inv: Investment, usdRate: Fx): number {
   if (inv.type === 'fd') return fdAccruedMinor(inv)
   return marketValueMinor(inv, usdRate) ?? inv.valueMinor
 }
 
 /** Profit/loss vs cost basis (minor, investment currency), or null if no basis. */
-export function profitMinor(inv: Investment, usdRate: number): number | null {
+export function profitMinor(inv: Investment, usdRate: Fx): number | null {
   const market = marketValueMinor(inv, usdRate)
   if (market == null || inv.costBasisMinor == null) return null
   return market - inv.costBasisMinor

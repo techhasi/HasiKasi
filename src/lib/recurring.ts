@@ -1,5 +1,6 @@
-import { db, uid, type Recurring } from '../db/db'
-import { todayISO } from './dates'
+import { db, uid, type Recurring, type RecurringKind } from '../db/db'
+import { todayISO, addDaysISO } from './dates'
+import { fxOf, rateOf } from './money'
 
 function iso(y: number, m: number, d: number): string {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
@@ -15,6 +16,41 @@ export function advanceDue(current: string, dayOfMonth: number, intervalMonths: 
   return iso(year, month + 1, Math.min(dayOfMonth, lastDay))
 }
 
+/** Next due date after `current` for a schedule (day-based or month-based). */
+export function advanceSchedule(r: Pick<Recurring, 'nextDue' | 'dayOfMonth' | 'intervalMonths' | 'everyDays'>, from = r.nextDue): string {
+  return r.everyDays ? addDaysISO(from, r.everyDays) : advanceDue(from, r.dayOfMonth, r.intervalMonths)
+}
+
+/** Human label for a schedule: "Monthly", "Every 2 weeks", "Yearly"… */
+export function scheduleLabel(r: Pick<Recurring, 'intervalMonths' | 'everyDays'>): string {
+  const d = r.everyDays
+  if (d) return d === 1 ? 'Daily' : d === 7 ? 'Weekly' : d === 14 ? 'Every 2 weeks' : d % 7 === 0 ? `Every ${d / 7} weeks` : `Every ${d} days`
+  const m = r.intervalMonths
+  return m === 1 ? 'Monthly' : m === 3 ? 'Quarterly' : m === 6 ? 'Every 6 months' : m === 12 ? 'Yearly' : `Every ${m} months`
+}
+
+/** Cost of one occurrence spread per month (minor units of its currency). */
+export function monthlyEquivalent(r: Pick<Recurring, 'amountMinor' | 'intervalMonths' | 'everyDays'>): number {
+  if (r.everyDays) return Math.round((r.amountMinor * 365.25) / 12 / r.everyDays)
+  return Math.round(r.amountMinor / Math.max(1, r.intervalMonths))
+}
+
+export const isActive = (r: Recurring) => r.active !== false && !(r.kind === 'loan' && r.principalMinor != null && (r.paidMinor ?? 0) >= r.principalMinor)
+
+/** Is money going out (true) or coming in? */
+export const isOutflow = (k: RecurringKind) => k !== 'income'
+
+/** Every occurrence date of `r` from its next due date up to `to` (inclusive), max 400. */
+export function occurrences(r: Recurring, to: string): string[] {
+  const out: string[] = []
+  let d = r.nextDue
+  while (d <= to && out.length < 400) {
+    out.push(d)
+    d = advanceSchedule(r, d)
+  }
+  return out
+}
+
 /** First due date on/after today for a given day of month. */
 export function firstDue(dayOfMonth: number): string {
   const now = new Date()
@@ -26,18 +62,23 @@ export function firstDue(dayOfMonth: number): string {
 /** Log the due occurrence as a transaction and advance the schedule. */
 export async function logRecurring(r: Recurring): Promise<void> {
   await db.transaction('rw', [db.txns, db.recurring], async () => {
+    const settings = await db.settings.get('app')
+    const rate = r.currency === 'LKR' ? undefined : (rateOf(r.currency, fxOf(settings)) ?? undefined)
     await db.txns.add({
       id: uid(),
-      type: 'expense',
+      type: r.kind === 'income' ? 'income' : 'expense',
       amountMinor: r.amountMinor,
       currency: r.currency,
       categoryId: r.categoryId,
       accountId: r.accountId,
       date: r.nextDue <= todayISO() ? r.nextDue : todayISO(),
       note: r.note ? `${r.name} · ${r.note}` : r.name,
+      merchant: r.name,
+      recurringId: r.id,
+      fxRate: rate,
       createdAt: Date.now()
     })
-    const patch: Partial<Recurring> = { nextDue: advanceDue(r.nextDue, r.dayOfMonth, r.intervalMonths) }
+    const patch: Partial<Recurring> = { nextDue: advanceSchedule(r) }
     if (r.kind === 'loan') patch.paidMinor = (r.paidMinor ?? 0) + r.amountMinor
     await db.recurring.update(r.id, patch)
   })
@@ -45,7 +86,7 @@ export async function logRecurring(r: Recurring): Promise<void> {
 
 /** Skip this occurrence without logging a transaction. */
 export async function skipRecurring(r: Recurring): Promise<void> {
-  await db.recurring.update(r.id, { nextDue: advanceDue(r.nextDue, r.dayOfMonth, r.intervalMonths) })
+  await db.recurring.update(r.id, { nextDue: advanceSchedule(r) })
 }
 
 export function loanRemaining(r: Recurring): number {
@@ -85,7 +126,7 @@ export async function payCardAdvanceLoans(accountId: string): Promise<void> {
     const inst = Math.min(r.amountMinor, loanRemaining(r))
     await db.recurring.update(r.id, {
       paidMinor: (r.paidMinor ?? 0) + inst,
-      nextDue: advanceDue(r.nextDue, r.dayOfMonth, r.intervalMonths)
+      nextDue: advanceSchedule(r)
     })
   }
 }
@@ -104,6 +145,7 @@ export async function payOffLoan(r: Recurring): Promise<void> {
       accountId: r.accountId,
       date: todayISO(),
       note: `${r.name} · full settlement`,
+      recurringId: r.id,
       createdAt: Date.now()
     })
     await db.recurring.update(r.id, { paidMinor: r.principalMinor })
